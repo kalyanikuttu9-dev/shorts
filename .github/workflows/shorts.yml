@@ -1,0 +1,78 @@
+name: Shorts Pipeline
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "YouTube/Twitch VOD URL"
+        required: true
+      mode:
+        description: "auto or manual"
+        required: false
+        default: "auto"
+      clip_length:
+        description: "Seconds per clip (auto mode only)"
+        required: false
+        default: "45"
+      count:
+        description: "Number of clips to produce (auto mode only)"
+        required: false
+        default: "6"
+      crop:
+        description: "center or smart"
+        required: false
+        default: "center"
+      timestamps:
+        description: >
+          Manual timestamps as a JSON array (mode=manual only), e.g.
+          [{"start":"1:23","end":"2:10"},{"start":"14:05","end":"14:40"}]
+        required: false
+        default: ""
+
+jobs:
+  make-shorts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Confirm ffmpeg is present
+        run: ffmpeg -version
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run pipeline (auto mode)
+        if: ${{ github.event.inputs.mode != 'manual' }}
+        run: |
+          python pipeline.py \
+            --url "${{ github.event.inputs.url }}" \
+            --mode auto \
+            --clip-length "${{ github.event.inputs.clip_length }}" \
+            --count "${{ github.event.inputs.count }}" \
+            --crop "${{ github.event.inputs.crop }}"
+
+      - name: Run pipeline (manual mode)
+        if: ${{ github.event.inputs.mode == 'manual' }}
+        run: |
+          echo '${{ github.event.inputs.timestamps }}' > timestamps.json
+          cat timestamps.json
+          python pipeline.py \
+            --url "${{ github.event.inputs.url }}" \
+            --mode manual \
+            --timestamps timestamps.json \
+            --crop "${{ github.event.inputs.crop }}"
+
+      - name: Upload shorts as a downloadable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: shorts-${{ github.run_id }}
+          path: shorts_out/
+          retention-days: 3
+          if-no-files-found: error
