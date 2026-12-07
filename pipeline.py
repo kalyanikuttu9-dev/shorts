@@ -43,6 +43,16 @@ def main():
     ap.add_argument("--count", type=int, default=6, help="number of clips to produce (auto mode)")
     ap.add_argument("--min-gap", type=float, default=60.0, help="min seconds between picked peaks (auto mode)")
     ap.add_argument(
+        "--skip-start", type=float, default=20.0,
+        help="ignore this many seconds at the start of the video when auto-detecting "
+             "highlights, to skip intro stings/disclaimer cards (auto mode)",
+    )
+    ap.add_argument(
+        "--skip-end", type=float, default=20.0,
+        help="ignore this many seconds at the end of the video when auto-detecting "
+             "highlights, to skip outro stings/cards (auto mode)",
+    )
+    ap.add_argument(
         "--crop", choices=["center", "smart", "clipsai"], default="center",
         help=(
             "'smart' uses basic face detection to recenter the vertical crop. "
@@ -60,6 +70,12 @@ def main():
         "--captions", action="store_true",
         help="Burn in auto-generated captions on each clip (needs whisperx; "
              "heavy and slow on CPU-only runners).",
+    )
+    ap.add_argument(
+        "--face-margin", type=int, default=60,
+        help="Pixel margin around the detected face for --crop clipsai. Larger "
+             "values crop looser/less tight around the face (default 60; "
+             "ClipsAI's own default is 20, which can clip the face at frame edges).",
     )
     ap.add_argument("--out-dir", default="shorts_out")
     ap.add_argument("--downloads-dir", default="downloads")
@@ -86,6 +102,8 @@ def main():
             clip_length=args.clip_length,
             count=args.count,
             min_gap=args.min_gap,
+            skip_start=args.skip_start,
+            skip_end=args.skip_end,
         )
 
     Path(args.out_dir).mkdir(parents=True, exist_ok=True)
@@ -95,6 +113,7 @@ def main():
         clip_and_reframe(
             video_path, start, end, out_path,
             crop_mode=args.crop, pyannote_auth_token=args.hf_token,
+            face_margin=args.face_margin,
         )
 
         if args.captions:

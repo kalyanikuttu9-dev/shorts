@@ -72,11 +72,29 @@ def detect_highlights(
     clip_length: float = 45.0,
     count: int = 6,
     min_gap: float = 60.0,
+    skip_start: float = 20.0,
+    skip_end: float = 20.0,
 ) -> List[Tuple[float, float]]:
-    """Return up to `count` (start, end) tuples for the loudest, most spread-out moments."""
+    """Return up to `count` (start, end) tuples for the loudest, most spread-out moments.
+
+    skip_start/skip_end exclude the first/last N seconds of the video from
+    consideration. Streams and VODs very often open and close with a loud
+    intro/outro sting or sponsor/disclaimer card - without this, those get
+    picked as "highlights" since they're genuinely the loudest moments in
+    the file despite being static text screens with no actual content.
+    Raise these if your intro/outro bumper runs longer than 20s.
+    """
     track = _extract_rms_track(video_path, window=1.0)
     if not track:
         raise RuntimeError("Could not extract audio energy — does the file have an audio track?")
+
+    total_duration = track[-1][0] + 1.0
+    track = [(t, lvl) for t, lvl in track if skip_start <= t <= total_duration - skip_end]
+    if not track:
+        raise RuntimeError(
+            "No candidate moments remain after applying skip_start/skip_end - "
+            "they're likely too large for this video's length; lower them."
+        )
 
     track_by_loudness = sorted(track, key=lambda x: x[1], reverse=True)
 

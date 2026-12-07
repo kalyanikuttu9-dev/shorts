@@ -55,7 +55,8 @@ def _smart_crop_x(video_path: str, start: float, duration: float, src_w: int, cr
 
 
 def _clipsai_resize(video_path: str, out_path: str, pyannote_auth_token: str,
-                     aspect_ratio: Tuple[int, int] = (9, 16)) -> None:
+                     aspect_ratio: Tuple[int, int] = (9, 16),
+                     face_detect_margin: int = 60) -> None:
     """Reframe `video_path` using ClipsAI's speaker-tracking resize algorithm
     (Pyannote diarization + scene detection + MTCNN/MediaPipe face detection)
     instead of a single static crop window.
@@ -80,6 +81,8 @@ def _clipsai_resize(video_path: str, out_path: str, pyannote_auth_token: str,
         video_file_path=video_path,
         pyannote_auth_token=pyannote_auth_token,
         aspect_ratio=aspect_ratio,
+        face_detect_margin=face_detect_margin,
+        face_detect_post_process=True,  # smooths the crop motion, less edge-clipping jitter
     )
     media_editor = clipsai.MediaEditor()
     media_file = clipsai.AudioVideoFile(video_path)
@@ -99,6 +102,7 @@ def clip_and_reframe(
     out_path: str,
     crop_mode: str = "center",
     pyannote_auth_token: Optional[str] = None,
+    face_margin: int = 60,
 ) -> None:
     """Cut [start, end] from video_path, reframe to vertical, write to out_path.
 
@@ -130,7 +134,7 @@ def clip_and_reframe(
                 tmp_cut,
             ]
             subprocess.run(cut_cmd, check=True)
-            _clipsai_resize(tmp_cut, out_path, pyannote_auth_token)
+            _clipsai_resize(tmp_cut, out_path, pyannote_auth_token, face_detect_margin=face_margin)
         finally:
             Path(tmp_cut).unlink(missing_ok=True)
         return
