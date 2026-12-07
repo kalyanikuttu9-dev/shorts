@@ -105,6 +105,52 @@ a downloadable artifact — no server to manage.
 - `--crop smart` needs opencv, which is in `requirements.txt` — it'll just
   work in Actions, no extra setup.
 
+## Smarter reframing with ClipsAI (`--crop clipsai`) + captions
+
+By default `--crop center`/`smart` use a single static (or lightly
+face-nudged) crop window per clip. `--crop clipsai` instead uses the
+[ClipsAI](https://github.com/ClipsAI/clipsai) library, which combines speaker
+diarization, scene detection, and face detection to dynamically move the
+crop window to track whoever is speaking.
+
+**Read this before turning it on:**
+- ClipsAI is built for **talking-head content** (podcasts, interviews,
+  streams with a visible facecam) - it tracks an actual face in the frame.
+  If your source recording doesn't have a facecam baked into the video at
+  all, there's nothing for it to track, and it won't conjure one - you'll
+  want a stream layout/recording that actually includes your webcam in
+  frame first.
+- It's **heavy and slow**: it pulls in torch, Pyannote, and face-detection
+  models, and on a CPU-only GitHub Actions runner (no GPU) it can take
+  several minutes per clip, plus a slow first run while models download
+  (the workflow caches them after that).
+- It needs a **HuggingFace access token**:
+  1. Create a free account at [huggingface.co](https://huggingface.co).
+  2. Accept the terms on both
+     [pyannote/segmentation-3.0](https://huggingface.co/pyannote/segmentation-3.0)
+     and [pyannote/speaker-diarization-3.0](https://huggingface.co/pyannote/speaker-diarization-3.0)
+     (gated models - you must click "accept" on each).
+  3. Create an access token: Settings → Access Tokens → New token (read access is enough).
+  4. In your GitHub repo: Settings → Secrets and variables → Actions → New
+     repository secret, name it `PYANNOTE_TOKEN`, paste the token.
+- Running locally instead of in Actions: pass `--hf-token <token>` or set
+  the `PYANNOTE_TOKEN` environment variable, and
+  `pip install -r requirements-clipsai.txt` first (kept separate from
+  `requirements.txt` since it's optional and heavy).
+
+Usage (local):
+```bash
+python pipeline.py --url "..." --mode auto --crop clipsai --hf-token "hf_xxx"
+```
+In GitHub Actions, just set `crop` to `clipsai` in the workflow inputs once
+the `PYANNOTE_TOKEN` secret is set - no token needs to be typed into the form.
+
+**Captions** (`--captions` / the `captions` workflow input) burn in
+auto-generated captions using the same transcription machinery (WhisperX),
+so it shares the heavy-dependency and slowness caveats above - install
+`requirements-clipsai.txt` for this too, even if you're using `--crop
+center`.
+
 ## Known limitations / things to extend
 
 - Highlight detection is audio-loudness only. For better picks, you could

@@ -19,9 +19,17 @@ on:
         required: false
         default: "6"
       crop:
-        description: "center or smart"
+        description: >
+          center, smart, or clipsai (clipsai needs a PYANNOTE_TOKEN repo
+          secret - see README; only helps if a facecam is actually visible
+          in the source video)
         required: false
         default: "center"
+      captions:
+        description: "Burn in auto-generated captions (slow on CPU; needs whisperx)"
+        required: false
+        default: false
+        type: boolean
       timestamps:
         description: >
           Manual timestamps as a JSON array (mode=manual only), e.g.
@@ -33,6 +41,8 @@ jobs:
   make-shorts:
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    env:
+      PYANNOTE_TOKEN: ${{ secrets.PYANNOTE_TOKEN }}
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
@@ -42,14 +52,29 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install ffmpeg
-        run: sudo apt-get update -y && sudo apt-get install -y ffmpeg
+      - name: Install ffmpeg (and libmagic for clipsai)
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y ffmpeg libmagic1
 
       - name: Confirm ffmpeg is present
         run: ffmpeg -version
 
+      - name: Cache pip and model downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.cache/huggingface
+            ~/.cache/torch
+          key: shorts-pipeline-${{ runner.os }}-${{ hashFiles('requirements*.txt') }}
+
       - name: Install Python dependencies
         run: pip install -r requirements.txt
+
+      - name: Install clipsai/whisperx (only if needed)
+        if: ${{ github.event.inputs.crop == 'clipsai' || github.event.inputs.captions == 'true' }}
+        run: pip install -r requirements-clipsai.txt
 
       - name: Run pipeline (auto mode)
         if: ${{ github.event.inputs.mode != 'manual' }}
@@ -59,7 +84,8 @@ jobs:
             --mode auto \
             --clip-length "${{ github.event.inputs.clip_length }}" \
             --count "${{ github.event.inputs.count }}" \
-            --crop "${{ github.event.inputs.crop }}"
+            --crop "${{ github.event.inputs.crop }}" \
+            ${{ github.event.inputs.captions == 'true' && '--captions' || '' }}
 
       - name: Run pipeline (manual mode)
         if: ${{ github.event.inputs.mode == 'manual' }}
@@ -70,7 +96,8 @@ jobs:
             --url "${{ github.event.inputs.url }}" \
             --mode manual \
             --timestamps timestamps.json \
-            --crop "${{ github.event.inputs.crop }}"
+            --crop "${{ github.event.inputs.crop }}" \
+            ${{ github.event.inputs.captions == 'true' && '--captions' || '' }}
 
       - name: Upload shorts as a downloadable artifact
         uses: actions/upload-artifact@v4

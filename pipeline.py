@@ -12,6 +12,7 @@ Examples:
 """
 import argparse
 import json
+import os
 from pathlib import Path
 
 from download import download_video
@@ -42,12 +43,33 @@ def main():
     ap.add_argument("--count", type=int, default=6, help="number of clips to produce (auto mode)")
     ap.add_argument("--min-gap", type=float, default=60.0, help="min seconds between picked peaks (auto mode)")
     ap.add_argument(
-        "--crop", choices=["center", "smart"], default="center",
-        help="'smart' uses basic face detection to recenter the vertical crop",
+        "--crop", choices=["center", "smart", "clipsai"], default="center",
+        help=(
+            "'smart' uses basic face detection to recenter the vertical crop. "
+            "'clipsai' uses the ClipsAI library's speaker-tracking resize "
+            "(heavier deps, needs --hf-token; only helps if a facecam is "
+            "actually visible in the source video)."
+        ),
+    )
+    ap.add_argument(
+        "--hf-token", default=os.environ.get("PYANNOTE_TOKEN"),
+        help="HuggingFace token for Pyannote, required for --crop clipsai. "
+             "Falls back to the PYANNOTE_TOKEN environment variable.",
+    )
+    ap.add_argument(
+        "--captions", action="store_true",
+        help="Burn in auto-generated captions on each clip (needs whisperx; "
+             "heavy and slow on CPU-only runners).",
     )
     ap.add_argument("--out-dir", default="shorts_out")
     ap.add_argument("--downloads-dir", default="downloads")
     args = ap.parse_args()
+
+    if args.crop == "clipsai" and not args.hf_token:
+        raise SystemExit(
+            "--crop clipsai needs a HuggingFace token: pass --hf-token or set "
+            "the PYANNOTE_TOKEN environment variable."
+        )
 
     print(f"Downloading: {args.url}")
     video_path = download_video(args.url, args.downloads_dir)
@@ -70,7 +92,18 @@ def main():
     for i, (start, end) in enumerate(clips, 1):
         out_path = str(Path(args.out_dir) / f"short_{i:02d}.mp4")
         print(f"[{i}/{len(clips)}] Clipping {start:.1f}s-{end:.1f}s -> {out_path}")
-        clip_and_reframe(video_path, start, end, out_path, crop_mode=args.crop)
+        clip_and_reframe(
+            video_path, start, end, out_path,
+            crop_mode=args.crop, pyannote_auth_token=args.hf_token,
+        )
+
+        if args.captions:
+            from captions import add_captions_to_clip  # lazy - optional, heavy dep
+            print(f"    Adding captions to {out_path}...")
+            captioned_path = str(Path(args.out_dir) / f"short_{i:02d}_captioned.mp4")
+            add_captions_to_clip(out_path, captioned_path)
+            Path(out_path).unlink()
+            Path(captioned_path).rename(out_path)
 
     print(f"\nDone. {len(clips)} shorts written to {args.out_dir}/")
 

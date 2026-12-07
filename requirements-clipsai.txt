@@ -1,0 +1,5 @@
+# Only needed for --crop clipsai and/or --captions. Heavy: pulls in torch,
+# pyannote, face-detection models. Installed separately so a plain
+# --crop center/smart run doesn't pay this cost.
+clipsai
+whisperx @ git+https://github.com/m-bain/whisperx.git
