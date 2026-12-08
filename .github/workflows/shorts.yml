@@ -20,11 +20,20 @@ on:
         default: "6"
       crop:
         description: >
-          center, smart, or clipsai (clipsai needs a PYANNOTE_TOKEN repo
-          secret - see README; only helps if a facecam is actually visible
-          in the source video)
+          center, smart, clipsai, or split (clipsai needs a PYANNOTE_TOKEN
+          repo secret - see README; split needs facecam_box - also see README)
         required: false
         default: "center"
+      facecam_box:
+        description: >
+          For crop=split only: "x0,y0,x1,y1" as fractions (0-1) of the frame
+          where your webcam overlay sits, e.g. "0.82,0.24,1.0,0.42"
+        required: false
+        default: ""
+      top_ratio:
+        description: "For crop=split only: fraction of output height given to the facecam"
+        required: false
+        default: "0.42"
       captions:
         description: "Burn in auto-generated captions (slow on CPU; needs whisperx)"
         required: false
@@ -85,6 +94,8 @@ jobs:
             --clip-length "${{ github.event.inputs.clip_length }}" \
             --count "${{ github.event.inputs.count }}" \
             --crop "${{ github.event.inputs.crop }}" \
+            --top-ratio "${{ github.event.inputs.top_ratio }}" \
+            ${{ github.event.inputs.facecam_box != '' && format('--facecam-box "{0}"', github.event.inputs.facecam_box) || '' }} \
             ${{ github.event.inputs.captions == 'true' && '--captions' || '' }}
 
       - name: Run pipeline (manual mode)
@@ -97,6 +108,8 @@ jobs:
             --mode manual \
             --timestamps timestamps.json \
             --crop "${{ github.event.inputs.crop }}" \
+            --top-ratio "${{ github.event.inputs.top_ratio }}" \
+            ${{ github.event.inputs.facecam_box != '' && format('--facecam-box "{0}"', github.event.inputs.facecam_box) || '' }} \
             ${{ github.event.inputs.captions == 'true' && '--captions' || '' }}
 
       - name: Upload shorts as a downloadable artifact

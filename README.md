@@ -105,6 +105,33 @@ a downloadable artifact — no server to manage.
 - `--crop smart` needs opencv, which is in `requirements.txt` — it'll just
   work in Actions, no extra setup.
 
+## Facecam-on-top, gameplay-below layout (`--crop split`)
+
+If your stream records with a fixed webcam overlay box (e.g. OBS puts your
+camera in a corner the whole time), `--crop split` gives you the classic
+"facecam on top, gameplay below" shorts layout - no AI, no tracking, just a
+fixed crop, so it's fast and completely deterministic.
+
+**You need to measure your own webcam box position once:**
+1. Open a frame/screenshot from your actual recording (not a short this
+   pipeline already produced - the original full-frame footage).
+2. Work out the box's corners as **fractions of the frame**, e.g. if your
+   webcam sits in the top-right corner, you might get something like
+   `x: 0.82-1.0, y: 0.24-0.42` (left edge at 82% across, right edge at the
+   frame's right edge, top at 24% down, bottom at 42% down).
+3. Pass it as `--facecam-box "x0,y0,x1,y1"`.
+
+```bash
+python pipeline.py --url "..." --mode auto --crop split --facecam-box "0.82,0.24,1.0,0.42"
+```
+
+`--top-ratio` (default `0.42`) controls how much of the output's height goes
+to the facecam vs. the gameplay below it.
+
+This assumes your webcam overlay stays in the same spot for the whole
+recording - if you move the camera box around mid-stream, this fixed crop
+will drift out of alignment for the segments after you moved it.
+
 ## Smarter reframing with ClipsAI (`--crop clipsai`) + captions
 
 By default `--crop center`/`smart` use a single static (or lightly

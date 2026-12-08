@@ -53,13 +53,27 @@ def main():
              "highlights, to skip outro stings/cards (auto mode)",
     )
     ap.add_argument(
-        "--crop", choices=["center", "smart", "clipsai"], default="center",
+        "--crop", choices=["center", "smart", "clipsai", "split"], default="center",
         help=(
             "'smart' uses basic face detection to recenter the vertical crop. "
             "'clipsai' uses the ClipsAI library's speaker-tracking resize "
             "(heavier deps, needs --hf-token; only helps if a facecam is "
-            "actually visible in the source video)."
+            "actually visible in the source video). 'split' stacks a fixed "
+            "facecam-box crop on top of a wide gameplay crop (needs "
+            "--facecam-box; fast, no AI, assumes a fixed webcam overlay position)."
         ),
+    )
+    ap.add_argument(
+        "--facecam-box", default=None,
+        help="For --crop split: 'x0,y0,x1,y1' as fractions (0-1) of the frame "
+             "where your webcam overlay sits, e.g. '0.82,0.24,1.0,0.42' for a "
+             "box in the top-right corner. Measure this from one of your own "
+             "source frames/screenshots.",
+    )
+    ap.add_argument(
+        "--top-ratio", type=float, default=0.42,
+        help="For --crop split: fraction of the output's height given to the "
+             "facecam (top) portion; the rest goes to gameplay (bottom).",
     )
     ap.add_argument(
         "--hf-token", default=os.environ.get("PYANNOTE_TOKEN"),
@@ -86,6 +100,17 @@ def main():
             "--crop clipsai needs a HuggingFace token: pass --hf-token or set "
             "the PYANNOTE_TOKEN environment variable."
         )
+
+    facecam_box = None
+    if args.crop == "split":
+        if not args.facecam_box:
+            raise SystemExit("--crop split needs --facecam-box 'x0,y0,x1,y1'")
+        try:
+            facecam_box = tuple(float(v) for v in args.facecam_box.split(","))
+            if len(facecam_box) != 4:
+                raise ValueError
+        except ValueError:
+            raise SystemExit("--facecam-box must be four comma-separated numbers, e.g. '0.82,0.24,1.0,0.42'")
 
     print(f"Downloading: {args.url}")
     video_path = download_video(args.url, args.downloads_dir)
@@ -114,6 +139,7 @@ def main():
             video_path, start, end, out_path,
             crop_mode=args.crop, pyannote_auth_token=args.hf_token,
             face_margin=args.face_margin,
+            facecam_box=facecam_box, top_ratio=args.top_ratio,
         )
 
         if args.captions:
